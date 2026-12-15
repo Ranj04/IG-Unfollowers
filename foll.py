@@ -40,6 +40,7 @@ RESERVED_FIRST_SEGMENTS = {
 USERNAME_RE = re.compile(r"^[a-z0-9._]{1,30}$", re.I)
 URL_IN_HREF_RE = re.compile(r'href=["\']([^"\']+)["\']', re.I)
 ANY_IG_URL_RE = re.compile(r'https?://(?:www\.)?instagram\.com/[^ \t\r\n"\'<>]+', re.I)
+JSON_USERNAME_KEYS = {"value", "title", "username"}
 
 def _parse_username_from_url(url: str) -> str:
     """
@@ -66,21 +67,23 @@ def _parse_username_from_url(url: str) -> str:
     
     return ""
 
-def _walk_json(obj, acc):
+def _walk_json(obj: Any, acc: List[str], key: Optional[str] = None) -> None:
     """
-    Walk arbitrary JSON and collect string values; some IG exports put
-    useful data under fields like 'value', 'title', 'href', 'username'.
+    Walk arbitrary JSON, collecting every Instagram URL and bare usernames
+    only from known username fields.
     """
     if obj is None:
         return
     if isinstance(obj, dict):
-        for v in obj.values():
-            _walk_json(v, acc)
+        for child_key, value in obj.items():
+            _walk_json(value, acc, str(child_key))
     elif isinstance(obj, list):
-        for v in obj:
-            _walk_json(v, acc)
+        for value in obj:
+            _walk_json(value, acc, key)
     elif isinstance(obj, str):
-        acc.append(obj)
+        acc.extend(ANY_IG_URL_RE.findall(obj))
+        if key is not None and key.lower() in JSON_USERNAME_KEYS:
+            acc.append(obj)
 
 def extract_usernames(path: str) -> Set[str]:
     """Extract usernames from HTML or JSON file."""
@@ -92,7 +95,7 @@ def extract_usernames(path: str) -> Set[str]:
 
     candidates = []
 
-    # If JSON, parse it and harvest all string fields (we'll pick out IG URLs later)
+    # If JSON, collect IG URLs plus bare usernames from known username fields.
     sniff = blob.lstrip()
     if sniff.startswith("{") or sniff.startswith("["):
         try:
@@ -102,8 +105,9 @@ def extract_usernames(path: str) -> Set[str]:
             # Not valid JSON, fall back to HTML scanning
             pass
 
-    # Always scan for hrefs and raw IG URLs too (works for HTML)
-    candidates += URL_IN_HREF_RE.findall(blob)
+    # In hrefs and raw text, only Instagram URLs are candidates.
+    for href in URL_IN_HREF_RE.findall(blob):
+        candidates += ANY_IG_URL_RE.findall(href)
     candidates += ANY_IG_URL_RE.findall(blob)
 
     usernames: Set[str] = set()
