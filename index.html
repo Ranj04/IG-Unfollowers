@@ -472,7 +472,7 @@
         const RESERVED_SEGMENTS = new Set([
             'p', 'reel', 'reels', 'stories', 'explore', 'accounts', 'directory',
             'about', 'privacy', 'terms', 'api', 'graphql', 'web', 'emails',
-            'oauth', 'sessions', 'challenge', 'tv'
+            'oauth', 'sessions', 'challenge', 'tv', '_u'
         ]);
 
         // Global state
@@ -493,7 +493,8 @@
             }
             
             // If it's an Instagram URL, extract username
-            const urlMatch = str.match(/https?:\/\/(?:www\.)?instagram\.com\/([^\/?#]+)/);
+            // (newer exports link to instagram.com/_u/<username>)
+            const urlMatch = str.match(/https?:\/\/(?:www\.)?instagram\.com\/(?:_u\/)?([^\/?#]+)/);
             if (urlMatch) {
                 str = urlMatch[1].replace(/\/$/, '').toLowerCase();
             }
