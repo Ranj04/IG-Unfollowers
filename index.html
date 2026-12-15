@@ -600,45 +600,70 @@
             return Array.from(usernames);
         }
 
-        function extractFromZip(zipData) {
-            return new Promise((resolve, reject) => {
-                JSZip.loadAsync(zipData).then(zip => {
-                    const files = {};
-                    
-                    // Find following and followers files
-                    Object.keys(zip.files).forEach(filename => {
-                        const lowerName = filename.toLowerCase();
-                        if (lowerName.includes('following') && (lowerName.endsWith('.html') || lowerName.endsWith('.htm') || lowerName.endsWith('.json'))) {
-                            files.following = filename;
-                        } else if (lowerName.includes('followers') && (lowerName.endsWith('.html') || lowerName.endsWith('.htm') || lowerName.endsWith('.json'))) {
-                            files.followers = filename;
-                        }
-                    });
-                    
-                    if (!files.following || !files.followers) {
-                        reject(new Error('Could not find both following and followers files in ZIP'));
-                        return;
-                    }
-                    
-                    // Extract and parse files
-                    Promise.all([
-                        zip.files[files.following].async('text'),
-                        zip.files[files.followers].async('text')
-                    ]).then(([followingContent, followersContent]) => {
-                        const followingUsernames = files.following.endsWith('.json') 
-                            ? extractFromJson(followingContent)
-                            : extractFromHtml(followingContent);
-                        const followersUsernames = files.followers.endsWith('.json')
-                            ? extractFromJson(followersContent)
-                            : extractFromHtml(followersContent);
-                        
-                        resolve({
-                            following: followingUsernames,
-                            followers: followersUsernames
-                        });
-                    }).catch(reject);
-                }).catch(reject);
+        // Export list files, matched on the base name only: following.html,
+        // followers_1.json, followers_2.json, ... The folder name
+        // (connections/followers_and_following/) and files such as
+        // following_hashtags.json or recently_unfollowed_profiles.html don't match.
+        const EXPORT_FILE_REGEX = /^(following|followers)(?:_\d+)?\.(?:html?|json)$/;
+        const LOOSE_EXPORT_FILE_REGEX = /(followers|following).*\.(?:html?|json)$/;
+
+        function baseName(path) {
+            return path.split(/[\\/]/).pop().toLowerCase();
+        }
+
+        function isJsonFile(name) {
+            return name.toLowerCase().endsWith('.json');
+        }
+
+        // Group file names into following/followers lists. With loose=true (files the
+        // user picked by hand), a category with no exact match falls back to any
+        // file whose base name contains "followers" or "following".
+        function groupExportFiles(names, loose = false) {
+            const groups = { following: [], followers: [] };
+            names.forEach(name => {
+                const m = baseName(name).match(EXPORT_FILE_REGEX);
+                if (m) groups[m[1]].push(name);
             });
+            if (loose) {
+                ['following', 'followers'].forEach(kind => {
+                    if (groups[kind].length > 0) return;
+                    names.forEach(name => {
+                        const m = baseName(name).match(LOOSE_EXPORT_FILE_REGEX);
+                        if (m && m[1] === kind) groups[kind].push(name);
+                    });
+                });
+            }
+            return groups;
+        }
+
+        function extractFromFileText(name, text) {
+            return isJsonFile(name) ? extractFromJson(text) : extractFromHtml(text);
+        }
+
+        // Read every file in a group (async reader) and union the usernames
+        async function extractFromGroup(names, readText) {
+            const usernames = new Set();
+            for (const name of names) {
+                const text = await readText(name);
+                extractFromFileText(name, text).forEach(u => usernames.add(u));
+            }
+            return Array.from(usernames);
+        }
+
+        async function extractFromZip(zipData) {
+            const zip = await JSZip.loadAsync(zipData);
+            const names = Object.keys(zip.files).filter(name => !zip.files[name].dir);
+            const groups = groupExportFiles(names);
+
+            if (groups.following.length === 0 || groups.followers.length === 0) {
+                throw new Error('Could not find both following and followers files in ZIP');
+            }
+
+            const readText = name => zip.files[name].async('text');
+            return {
+                following: await extractFromGroup(groups.following, readText),
+                followers: await extractFromGroup(groups.followers, readText)
+            };
         }
 
         function analyzeData(followingUsernames, followersUsernames) {
@@ -839,33 +864,18 @@
                     followingUsernames = result.following;
                     followersUsernames = result.followers;
                 } else {
-                    // Process individual files
-                    const followingFile = files.find(file => 
-                        file.name.toLowerCase().includes('following') && 
-                        (file.name.toLowerCase().endsWith('.html') || file.name.toLowerCase().endsWith('.htm') || file.name.toLowerCase().endsWith('.json'))
-                    );
-                    
-                    const followersFile = files.find(file => 
-                        file.name.toLowerCase().includes('followers') && 
-                        (file.name.toLowerCase().endsWith('.html') || file.name.toLowerCase().endsWith('.htm') || file.name.toLowerCase().endsWith('.json'))
-                    );
-                    
-                    if (!followingFile || !followersFile) {
+                    // Process individual files (split exports: followers_1, followers_2, ...)
+                    const byName = new Map(files.map(file => [file.name, file]));
+                    const groups = groupExportFiles(Array.from(byName.keys()), true);
+
+                    if (groups.following.length === 0 || groups.followers.length === 0) {
                         showStatus('Please upload both following and followers files (HTML or JSON).', 'error');
                         return;
                     }
-                    
-                    // Read and parse files
-                    const followingContent = await followingFile.text();
-                    const followersContent = await followersFile.text();
-                    
-                    followingUsernames = followingFile.name.endsWith('.json') 
-                        ? extractFromJson(followingContent)
-                        : extractFromHtml(followingContent);
-                    
-                    followersUsernames = followersFile.name.endsWith('.json')
-                        ? extractFromJson(followersContent)
-                        : extractFromHtml(followersContent);
+
+                    const readText = name => byName.get(name).text();
+                    followingUsernames = await extractFromGroup(groups.following, readText);
+                    followersUsernames = await extractFromGroup(groups.followers, readText);
                 }
                 
                 if (followingUsernames.length === 0 || followersUsernames.length === 0) {
