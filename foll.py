@@ -122,6 +122,13 @@ def extract_usernames(path: str) -> Set[str]:
               file=sys.stderr)
     return usernames
 
+def extract_usernames_from_paths(paths: List[str]) -> Set[str]:
+    """Extract and union usernames from one or more export files."""
+    usernames: Set[str] = set()
+    for path in paths:
+        usernames.update(extract_usernames(path))
+    return usernames
+
 def load_ignore_list(path: Optional[str]) -> Set[str]:
     """Load usernames to ignore from file."""
     if not path:
@@ -291,8 +298,8 @@ def run_selftest() -> int:
 def main(argv: List[str]) -> int:
     """Main function with CLI argument parsing."""
     ap = argparse.ArgumentParser(description="Find accounts not following you back from IG exports")
-    ap.add_argument("-i", "--following", help="Path to following export (people YOU follow) — HTML or JSON")
-    ap.add_argument("-e", "--followers", help="Path to followers export (people who FOLLOW you) — HTML or JSON")
+    ap.add_argument("-i", "--following", nargs='+', help="Path(s) to following export (people YOU follow) — HTML or JSON")
+    ap.add_argument("-e", "--followers", nargs='+', help="Path(s) to followers export (people who FOLLOW you) — HTML or JSON")
     ap.add_argument("--csv", help="Optional CSV output with columns category,username")
     ap.add_argument("--json", help="Optional JSON output with keys: unfollowers, fans, mutuals, and counts")
     ap.add_argument("--print", choices=['all', 'unfollowers', 'fans', 'mutuals', 'summary'], 
@@ -312,8 +319,8 @@ def main(argv: List[str]) -> int:
         ap.error("the following arguments are required: -i/--following, -e/--followers")
 
     try:
-        followers = extract_usernames(args.followers)
-        following = extract_usernames(args.following)
+        followers = extract_usernames_from_paths(args.followers)
+        following = extract_usernames_from_paths(args.following)
     except FileNotFoundError as e:
         print(str(e), file=sys.stderr)
         return 2
