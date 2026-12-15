@@ -43,16 +43,17 @@ ANY_IG_URL_RE = re.compile(r'https?://(?:www\.)?instagram\.com/[^ \t\r\n"\'<>]+'
 
 def _parse_username_from_url(url: str) -> str:
     """
-    Extract the first path segment after instagram.com/ if it looks like a username,
-    or return the string if it's already a valid username.
+    Extract a username from an Instagram profile URL, or validate a bare username.
     """
     url = url.strip().strip('\'"')
     
     # If it's an Instagram URL, extract the username
-    m = re.search(r'https?://(?:www\.)?instagram\.com/([^/?#]+)', url, re.I)
+    m = re.search(r'https?://(?:www\.)?instagram\.com/([^/?#]+)(?:/([^/?#]+))?', url, re.I)
     if m:
         first = m.group(1).strip("/").lower().lstrip("@")
-        if not first or first in RESERVED_FIRST_SEGMENTS:
+        if first == "_u":
+            first = (m.group(2) or "").strip("/").lower().lstrip("@")
+        if not first or first == "_u" or first in RESERVED_FIRST_SEGMENTS:
             return ""
         if not USERNAME_RE.match(first):
             return ""
@@ -60,7 +61,7 @@ def _parse_username_from_url(url: str) -> str:
     
     # If it's not a URL, check if it's a valid username directly
     username = url.lower().lstrip("@")
-    if USERNAME_RE.match(username):
+    if username != "_u" and USERNAME_RE.match(username):
         return username
     
     return ""
