@@ -536,10 +536,10 @@
                     // text, e.g. "Home") are not usernames
                     if (!isInstagramUrl(link.href)) return;
 
+                    // Post/reel/etc. links are not profiles, so skip their text too
                     const username = cleanUsername(link.href);
-                    if (username) {
-                        usernames.add(username);
-                    }
+                    if (!username) return;
+                    usernames.add(username);
 
                     // Also check link text
                     const textUsername = cleanUsername(link.textContent);
