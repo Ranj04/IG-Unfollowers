@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# Your own Instagram export and results (personal data; keep it out of git).
+# The tracked sample files following.html / following.json are not affected.
+/followers*.html
+/followers*.json
+/following*.html
+/following*.json
+/connections/
+*.zip
+/results.csv
+/results.json
+/ignore.txt
+
+# OS / editor
+.DS_Store
