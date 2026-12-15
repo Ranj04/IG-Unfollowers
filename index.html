@@ -482,6 +482,13 @@
         // Username validation regex
         const USERNAME_REGEX = /^[a-zA-Z0-9._]{1,30}$/;
 
+        // JSON keys whose plain string values are usernames in Instagram exports
+        const JSON_USERNAME_KEYS = new Set(['value', 'title', 'username']);
+
+        function isInstagramUrl(str) {
+            return /^\s*https?:\/\/(?:www\.)?instagram\.com\//i.test(str || '');
+        }
+
         function cleanUsername(str) {
             if (!str) return '';
             
@@ -525,11 +532,15 @@
                 // Extract from href attributes
                 const links = doc.querySelectorAll('a[href]');
                 links.forEach(link => {
+                    // Only Instagram profile links count; other links (and their
+                    // text, e.g. "Home") are not usernames
+                    if (!isInstagramUrl(link.href)) return;
+
                     const username = cleanUsername(link.href);
                     if (username) {
                         usernames.add(username);
                     }
-                    
+
                     // Also check link text
                     const textUsername = cleanUsername(link.textContent);
                     if (textUsername) {
@@ -569,18 +580,21 @@
                 const data = JSON.parse(jsonText);
                 const candidates = [];
                 
-                // Walk JSON recursively to collect all strings
-                function walkJson(obj) {
+                // Walk JSON recursively. Instagram URLs count anywhere; bare
+                // strings count only under the keys exports use for usernames.
+                function walkJson(obj, key) {
                     if (obj === null || obj === undefined) return;
-                    
+
                     if (typeof obj === 'object') {
                         if (Array.isArray(obj)) {
-                            obj.forEach(item => walkJson(item));
+                            obj.forEach(item => walkJson(item, key));
                         } else {
-                            Object.values(obj).forEach(value => walkJson(value));
+                            Object.entries(obj).forEach(([k, value]) => walkJson(value, k));
                         }
                     } else if (typeof obj === 'string') {
-                        candidates.push(obj);
+                        if (isInstagramUrl(obj) || JSON_USERNAME_KEYS.has(String(key).toLowerCase())) {
+                            candidates.push(obj);
+                        }
                     }
                 }
                 
