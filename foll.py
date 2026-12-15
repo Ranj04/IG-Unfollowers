@@ -19,20 +19,7 @@ import re
 import sys
 import tempfile
 from pathlib import Path
-
-# Python 3.8 compatibility
-try:
-    from typing import List, Set, Dict, Any, Union, Optional
-    # Use modern type hints for Python 3.9+
-    if sys.version_info >= (3, 9):
-        List = list
-        Set = set
-        Dict = dict
-        Any = any
-        Union = Union
-        Optional = Optional
-except ImportError:
-    pass
+from typing import Any, Dict, List, Optional, Set
 
 # Optional BeautifulSoup import for better HTML parsing
 # Install with: pip install beautifulsoup4
