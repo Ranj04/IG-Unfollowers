@@ -10,10 +10,16 @@ permissions:
 
 jobs:
   cli:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.9", "3.x"]
+        include:
+          # oldest Python pyproject.toml allows (not built for newer Ubuntu images)
+          - os: ubuntu-24.04
+            python-version: "3.8"
+          - os: ubuntu-latest
+            python-version: "3.x"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
