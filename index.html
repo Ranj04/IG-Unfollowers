@@ -742,7 +742,13 @@
             usernames.forEach(username => {
                 const item = document.createElement('div');
                 item.className = 'username-item';
-                item.innerHTML = `<a href="https://instagram.com/${username}" target="_blank" class="username-link">@${username}</a>`;
+                const link = document.createElement('a');
+                link.href = `https://instagram.com/${encodeURIComponent(username)}`;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.className = 'username-link';
+                link.textContent = `@${username}`;
+                item.appendChild(link);
                 listElement.appendChild(item);
             });
         }
