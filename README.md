@@ -20,7 +20,7 @@ https://ranj04.github.io/IG-Unfollowers/
 ## TLDR: 
 How It Works (Brief)
 
-Extracts usernames from profile links and text in HTML or JSON.
+Extracts usernames from Instagram profile links (including `instagram.com/_u/<username>` links) in HTML or JSON, and from the `value`, `title` and `username` fields in JSON.
 
 Normalizes to lowercase; strips @ and trailing /.
 
@@ -38,7 +38,16 @@ mutuals = followers ∩ following
 
 
 ## Overview
-What the tool does and what it does **not** do.
+IG-Unfollowers compares the "following" and "followers" lists from your official Instagram data export and tells you:
+- **Unfollowers**: accounts you follow that don't follow you back
+- **Fans**: accounts that follow you that you don't follow back
+- **Mutuals**: accounts you follow that follow you back
+
+It comes in two forms:
+- `foll.py`, a Python command-line script (standard library only)
+- the website (`index.html`), which runs in your browser and accepts the export ZIP or the individual files
+
+What it does **not** do: it never logs in to Instagram, calls any Instagram API or sends your data anywhere. It only reads the export files you give it, so it can only be as current as your export.
 
 ## Getting Your Instagram Files
 Step-by-step to download Followers & Following export.
@@ -52,11 +61,13 @@ Choose Followers & Following → Download to device
 
 Pick a date range (e.g., All time) and submit
 
-When your ZIP arrives, unzip it and locate the Followers and Following files (often HTML; sometimes JSON). Put them next to foll.py and name them:
+When your ZIP arrives, unzip it and locate the Followers and Following files (often HTML; sometimes JSON). They are usually in a `followers_and_following` folder:
 
 following.html or following.json (people you follow)
 
-followers.html or followers.json (people who follow you)
+followers_1.html or followers_1.json (people who follow you). Large accounts get several files: followers_1, followers_2, ... Pass all of them.
+
+The website accepts the whole ZIP, or you can select the following and followers files (including every followers_N file) at once.
 
 Tip: If you’re unsure which is which, open the file in a browser and skim the headings — Instagram labels them clearly.
 
@@ -64,32 +75,41 @@ Tip: If you’re unsure which is which, open the file in a browser and skim the 
 
 ## Requirements
 - Python 3.8+
-- (Optional) `bs4` (BeautifulSoup) for enhanced HTML parsing - install with `pip install beautifulsoup4`
+- No third-party packages. `pyproject.toml` declares an optional `html-parsing` extra (beautifulsoup4); `foll.py` imports it if present but the parser doesn't use it yet, so you don't need it.
 
 ## Usage
 ```bash
-python3 foll.py -i following.html -e followers.html \
+python3 foll.py -i following.html -e followers_1.html [followers_2.html ...] \
   [--csv results.csv] [--json results.json] \
   [--print all|unfollowers|fans|mutuals|summary] [--sort] [--ignore ignore.txt]
 ```
 
-## Flags
+### Flags
 
--i, --following …
-
--e, --followers …
-
---csv, --json, --print, --sort, --ignore
+| Flag | What it does |
+|---|---|
+| `-i`, `--following` | One or more following export files (people you follow), HTML or JSON. Multiple files are merged. |
+| `-e`, `--followers` | One or more followers export files (people who follow you), HTML or JSON. Multiple files are merged. |
+| `--csv FILE` | Also write the results as CSV with columns `category,username`. |
+| `--json FILE` | Also write the results as JSON with keys `unfollowers`, `fans`, `mutuals` and `counts`. |
+| `--print MODE` | What to print: `summary` (default), `all`, `unfollowers`, `fans` or `mutuals`. |
+| `--sort` | Sort the printed lists alphabetically. |
+| `--ignore FILE` | Leave out the usernames listed in FILE (see [Ignore List](#ignore-list)). |
+| `--selftest` | Run the built-in self-test and exit (prints `SELFTEST OK` on success). |
 
 ## Examples
-python3 foll.py -i following.html -e followers.html
-python3 foll.py -i following.html -e followers.html --print all --sort --ignore ignore.txt
+```bash
+python3 foll.py -i following.html -e followers_1.html
+python3 foll.py -i following.json -e followers_1.json followers_2.json --print all --sort --ignore ignore.txt
+python3 foll.py --selftest
+```
 
-## Note: # Use py on Windows if python3 isn't found
-py foll.py -i following.html -e followers.html
+On Windows, use `py` if `python3` isn't found:
+```bash
+py foll.py -i following.html -e followers_1.html
+```
 
-
-Ignore List
+## Ignore List
 
 One username per line (case/@ ignored).
 Create a simple text file (e.g., ignore.txt) with one username per line.
@@ -105,7 +125,8 @@ python3 foll.py -i following.html -e followers.html --ignore ignore.txt
 
 ## Output
 
-Show a small sample of the “Summary” and lists.
+Sample output (illustrative numbers):
+```
 Summary:
   Following : 123
   Followers : 110
@@ -125,6 +146,7 @@ Fans — they follow you, you don't follow back (15):
 Mutuals — you follow each other (95):
   https://instagram.com/bob
   ...
+```
 
 ## Troubleshooting
 
@@ -170,3 +192,7 @@ A: Use --print unfollowers. For everything, use --print all.
 ## Contributing
 
 PRs welcome. If IG changes export format, open an issue with a tiny redacted snippet.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
