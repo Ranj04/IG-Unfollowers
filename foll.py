@@ -13,6 +13,8 @@ Optional Dependencies:
 - beautifulsoup4: For enhanced HTML parsing (install with: pip install beautifulsoup4)
 """
 import argparse
+import contextlib
+import io
 import json
 import os
 import re
@@ -290,6 +292,101 @@ def run_selftest() -> int:
             print(f"SELFTEST FAILED: Mutuals mismatch")
             print(f"Expected: {expected_mutuals}")
             print(f"Got: {mutuals}")
+            return 1
+
+        # Test _u profile links, non-Instagram href rejection, and trailing URLs.
+        modern_html = temp_path / "modern.html"
+        modern_html.write_text('''<!DOCTYPE html>
+<html><head><link href="style.css"></head><body>
+<a href="https://www.instagram.com/_u/frank/">Frank</a>
+<a href="https://www.instagram.com/_u/grace/?source=export">Grace</a>
+<a href="https://example.com/foo">Not Instagram</a>
+</body></html>''', encoding='utf-8')
+        expected_modern_html = {"frank", "grace"}
+        modern_html_set = extract_usernames(str(modern_html))
+        if modern_html_set != expected_modern_html:
+            print("SELFTEST FAILED: modern HTML mismatch")
+            print(f"Expected: {expected_modern_html}")
+            print(f"Got: {modern_html_set}")
+            return 1
+
+        # Match current Instagram export structure, including an empty title.
+        modern_json = temp_path / "modern.json"
+        modern_json.write_text('''{
+  "relationships_following": [
+    {"title":"", "string_list_data":[{"href":"https://www.instagram.com/_u/heidi/", "timestamp":1700000000}]},
+    {"title":"ivan", "string_list_data":[{"href":"https://www.instagram.com/_u/ivan/?source=export", "timestamp":1700000000}]},
+    {"href":"https://example.com/foo", "note":"style.css"}
+  ]
+}''', encoding='utf-8')
+        expected_modern_json = {"heidi", "ivan"}
+        modern_json_set = extract_usernames(str(modern_json))
+        if modern_json_set != expected_modern_json:
+            print("SELFTEST FAILED: modern JSON mismatch")
+            print(f"Expected: {expected_modern_json}")
+            print(f"Got: {modern_json_set}")
+            return 1
+
+        # Exercise split-file merging, ignore filtering, and file outputs via CLI.
+        cli_following = temp_path / "cli_following.json"
+        cli_following.write_text('''[
+  {"title":"alice"}, {"title":"bob"}, {"username":"ignored_user"}
+]''', encoding='utf-8')
+        cli_followers_1 = temp_path / "followers_1.json"
+        cli_followers_1.write_text('[{"value":"bob"}]', encoding='utf-8')
+        cli_followers_2 = temp_path / "followers_2.json"
+        cli_followers_2.write_text('''[
+  {"href":"https://www.instagram.com/_u/cara/"}, {"title":"ignored_user"}
+]''', encoding='utf-8')
+        ignore_file = temp_path / "ignore.txt"
+        ignore_file.write_text("@ignored_user\n", encoding='utf-8')
+        csv_output = temp_path / "results.csv"
+        json_output = temp_path / "results.json"
+
+        # main() prints its summary; keep the self-test output to the result line.
+        with contextlib.redirect_stdout(io.StringIO()):
+            cli_result = main([
+                "-i", str(cli_following),
+                "-e", str(cli_followers_1), str(cli_followers_2),
+                "--ignore", str(ignore_file),
+                "--csv", str(csv_output),
+                "--json", str(json_output),
+                "--sort", "--print", "summary",
+            ])
+        if cli_result != 0:
+            print(f"SELFTEST FAILED: split-file CLI returned {cli_result}")
+            return 1
+
+        expected_csv = (
+            "category,username\n"
+            "unfollowers,alice\n"
+            "fans,cara\n"
+            "mutuals,bob\n"
+        )
+        actual_csv = csv_output.read_text(encoding='utf-8')
+        if actual_csv != expected_csv:
+            print("SELFTEST FAILED: CSV output mismatch")
+            print(f"Expected: {expected_csv!r}")
+            print(f"Got: {actual_csv!r}")
+            return 1
+
+        expected_json = {
+            "unfollowers": ["alice"],
+            "fans": ["cara"],
+            "mutuals": ["bob"],
+            "counts": {
+                "following": 2,
+                "followers": 2,
+                "mutuals": 1,
+                "unfollowers": 1,
+                "fans": 1,
+            },
+        }
+        actual_json = json.loads(json_output.read_text(encoding='utf-8'))
+        if actual_json != expected_json:
+            print("SELFTEST FAILED: JSON output mismatch")
+            print(f"Expected: {expected_json}")
+            print(f"Got: {actual_json}")
             return 1
         
         print("SELFTEST OK")
