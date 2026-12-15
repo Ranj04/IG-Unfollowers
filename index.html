@@ -621,6 +621,8 @@
         // following_hashtags.json or recently_unfollowed_profiles.html don't match.
         const EXPORT_FILE_REGEX = /^(following|followers)(?:_\d+)?\.(?:html?|json)$/;
         const LOOSE_EXPORT_FILE_REGEX = /(followers|following).*\.(?:html?|json)$/;
+        // Other files in the same export folder that are not follower/following lists
+        const AUXILIARY_EXPORT_FILE_REGEX = /hashtag|unfollowed|request|pending|blocked|restricted|close_friends|hide_story|removed/;
 
         function baseName(path) {
             return path.split(/[\\/]/).pop().toLowerCase();
@@ -643,6 +645,7 @@
                 ['following', 'followers'].forEach(kind => {
                     if (groups[kind].length > 0) return;
                     names.forEach(name => {
+                        if (AUXILIARY_EXPORT_FILE_REGEX.test(baseName(name))) return;
                         const m = baseName(name).match(LOOSE_EXPORT_FILE_REGEX);
                         if (m && m[1] === kind) groups[kind].push(name);
                     });
